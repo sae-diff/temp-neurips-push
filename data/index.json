@@ -1,0 +1,29 @@
+{
+  "datasets": [
+    {
+      "id": "SD15",
+      "label": "SD 1.5",
+      "file": "SD15.json"
+    },
+    {
+      "id": "SD15_DPO",
+      "label": "SD 1.5 DPO",
+      "file": "SD15_DPO.json"
+    },
+    {
+      "id": "SD21",
+      "label": "SD 2.1",
+      "file": "SD21.json"
+    },
+    {
+      "id": "kandinsky",
+      "label": "Kandinsky",
+      "file": "kandinsky.json"
+    },
+    {
+      "id": "pixart",
+      "label": "PixArt",
+      "file": "pixart.json"
+    }
+  ]
+}

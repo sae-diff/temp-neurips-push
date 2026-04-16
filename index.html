@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MMD Blindspot Explorer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap">
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <style>
+        :root {
+            --blue: #65c7de; --indigo: #5776b4; --plum: #582949; --rust: #b16243; --gold: #e8b548;
+            --slate-50: #f8fafc; --slate-100: #f1f5f9; --slate-200: #e2e8f0; --slate-300: #cbd5e1;
+            --slate-400: #94a3b8; --slate-500: #64748b; --slate-600: #475569; --slate-700: #334155;
+            --slate-800: #1e293b; --slate-900: #0f172a; --green: #10b981; --red: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Helvetica Neue', Inter, Helvetica, Arial, sans-serif; background: var(--slate-50); color: var(--slate-800); }
+        h1, h2, h3, .model-name, .detail-card h3, .ci-id { font-family: Charter, 'Libre Baskerville', Georgia, serif; }
+
+        header { background: linear-gradient(135deg, var(--slate-800), var(--slate-700)); color: white; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+        header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+        header h1 span { font-weight: 400; opacity: 0.7; }
+        .header-badge { background: rgba(255,255,255,0.15); border-radius: 12px; padding: 4px 12px; font-size: 12px; font-weight: 500; }
+
+        .view-tabs { display: flex; gap: 2px; background: rgba(255,255,255,0.1); border-radius: 8px; padding: 2px; margin-left: auto; }
+        .view-tab { padding: 6px 16px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; background: transparent; color: rgba(255,255,255,0.6); border: none; transition: all 0.15s; }
+        .view-tab.active { background: rgba(255,255,255,0.2); color: white; }
+        .view-tab:hover:not(.active) { color: rgba(255,255,255,0.85); }
+
+        main { max-width: 1200px; margin: 0 auto; padding: 20px 24px; }
+        .view { display: none; }
+        .view.active { display: block; }
+
+        /* ===== EXPLORER VIEW ===== */
+        #explorerControls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; width: 100%; }
+        #explorerControls label { font-size: 13px; color: var(--slate-600); font-weight: 500; }
+        #explorerControls select, #explorerControls input[type="range"], #explorerControls input[type="text"] { padding: 5px 8px; border: 1px solid var(--slate-300); border-radius: 6px; font-size: 13px; }
+        #explorerControls button { padding: 5px 12px; border: 1px solid var(--slate-300); border-radius: 6px; background: white; cursor: pointer; font-size: 13px; }
+        #plotCanvas { border: 1px solid var(--slate-200); display: block; width: 100%; height: 650px; cursor: grab; border-radius: 4px; }
+        .legend { display: flex; align-items: center; gap: 8px; margin-top: 8px; width: 100%; }
+        .legend-bar { width: 160px; height: 12px; background: linear-gradient(to right, #65c7de, #5776b4, #582949, #b16243, #e8b548); border-radius: 6px; }
+        .explorer-help { margin-top: 8px; font-size: 13px; color: var(--slate-400); width: 100%; }
+        .explorer-detail { border: 1px solid var(--slate-200); border-radius: 10px; padding: 16px; margin-top: 14px; width: 100%; background: white; }
+
+        /* ===== ANALYTICS VIEW ===== */
+        .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 24px; }
+        .summary-card { background: white; border: 1px solid var(--slate-200); border-radius: 12px; padding: 18px; cursor: pointer; transition: box-shadow 0.2s; }
+        .summary-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+        .summary-card.active { border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(87,118,180,0.15); }
+        .summary-card .model-name { font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+        .stat-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        .stat-label { font-size: 11px; color: var(--slate-500); text-transform: uppercase; letter-spacing: 0.5px; }
+        .stat-value { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .p-sig { color: var(--green); }
+        .p-nonsig { color: var(--slate-400); }
+
+        .a-controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; padding: 14px; background: white; border: 1px solid var(--slate-200); border-radius: 12px; }
+        .a-controls label { font-size: 12px; color: var(--slate-600); font-weight: 500; }
+        .a-controls select, .a-controls input[type="text"] { padding: 5px 8px; border: 1px solid var(--slate-300); border-radius: 6px; font-size: 13px; }
+
+        .panel-grid { display: grid; grid-template-columns: 1fr 380px; gap: 18px; }
+        @media (max-width: 900px) { .panel-grid { grid-template-columns: 1fr; } }
+
+        .chart-panel { background: white; border: 1px solid var(--slate-200); border-radius: 12px; padding: 18px; }
+        .chart-panel h3 { font-size: 14px; font-weight: 600; margin-bottom: 14px; color: var(--slate-700); }
+        .chart-panel canvas { display: block; width: 100%; }
+        .chart-legend { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 11px; color: var(--slate-500); }
+
+        .detail-panel { background: white; border: 1px solid var(--slate-200); border-radius: 12px; padding: 18px; max-height: calc(100vh - 220px); overflow-y: auto; }
+        .tab-row { display: flex; gap: 4px; margin-bottom: 14px; }
+        .tab-btn { padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; background: var(--slate-100); color: var(--slate-600); border: none; transition: all 0.15s; }
+        .tab-btn.active { background: var(--indigo); color: white; }
+
+        .concept-list { list-style: none; }
+        .concept-item { padding: 9px 10px; border-bottom: 1px solid var(--slate-100); cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.12s; }
+        .concept-item:hover { background: var(--slate-50); }
+        .concept-item.selected { background: rgba(87,118,180,0.08); }
+        .rank-badge { width: 26px; height: 26px; border-radius: 50%; background: var(--slate-500); color: white; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+        .ci-info { flex: 1; min-width: 0; }
+        .ci-id { font-weight: 600; font-size: 12px; }
+        .ci-label { font-size: 10px; color: var(--slate-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .bar-bg { width: 50px; height: 5px; background: var(--slate-100); border-radius: 3px; flex-shrink: 0; overflow: hidden; }
+        .bar-fg { height: 100%; border-radius: 3px; }
+        .or-chip { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 10px; flex-shrink: 0; }
+        .or-suppressed { background: rgba(101,199,222,0.15); color: #2b8ca0; }
+        .or-exaggerated { background: rgba(232,181,72,0.15); color: #a67b1f; }
+        .or-neutral { background: var(--slate-100); color: var(--slate-500); }
+
+        .detail-card { background: white; border: 1px solid var(--slate-200); border-radius: 12px; padding: 18px; margin-top: 18px; }
+        .detail-card h3 { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+        .ds { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--slate-100); font-size: 12px; }
+        .ds:last-child { border-bottom: none; }
+        .ds .dl { color: var(--slate-500); }
+        .ds .dv { font-weight: 600; font-variant-numeric: tabular-nums; }
+        .arch-imgs { display: flex; gap: 10px; margin-top: 14px; }
+        .arch-imgs img { width: 150px; height: 150px; object-fit: contain; border: 1px solid var(--slate-200); border-radius: 8px; background: var(--slate-50); }
+        .arch-imgs .il { font-size: 10px; color: var(--slate-500); text-align: center; margin-bottom: 3px; }
+
+        .cross-section { margin-top: 24px; }
+        .cross-section h2 { font-size: 16px; font-weight: 700; margin-bottom: 14px; }
+        .cross-table { width: 100%; border-collapse: collapse; background: white; border: 1px solid var(--slate-200); border-radius: 12px; overflow: hidden; font-size: 12px; }
+        .cross-table thead th { background: var(--slate-50); padding: 8px 12px; text-align: left; font-weight: 600; color: var(--slate-600); border-bottom: 2px solid var(--slate-200); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+        .cross-table tbody td { padding: 7px 12px; border-bottom: 1px solid var(--slate-100); }
+        .cross-table tbody tr:hover { background: var(--slate-50); }
+        .model-chip { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 10px; font-weight: 600; margin: 1px 2px; }
+        .chip-SD15 { background: #dbeafe; color: #1d4ed8; }
+        .chip-SD15_DPO { background: #e0e7ff; color: #4338ca; }
+        .chip-SD21 { background: #d1fae5; color: #065f46; }
+        .chip-kandinsky { background: #fef3c7; color: #92400e; }
+        .chip-pixart { background: #fce7f3; color: #9d174d; }
+
+        .empty-state { text-align: center; padding: 40px 20px; color: var(--slate-400); font-size: 13px; }
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: var(--slate-50); }
+        ::-webkit-scrollbar-thumb { background: var(--slate-300); border-radius: 3px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>MMD Blindspot Explorer <span>/ Two-Sample Testing</span></h1>
+    <div class="header-badge">NeurIPS Submission</div>
+    <div class="view-tabs">
+        <button class="view-tab active" data-view="explorer">Explorer</button>
+        <button class="view-tab" data-view="analytics">Analytics</button>
+    </div>
+</header>
+
+<main>
+<!-- ==================== EXPLORER VIEW ==================== -->
+<div class="view active" id="explorerView">
+    <div id="explorerControls">
+        <div><label>Model</label><br><select id="eModelSelect"></select></div>
+        <div><label>Color by</label><br>
+            <select id="eColorBy">
+                <option value="relative_energy_diff">Relative Energy Diff</option>
+                <option value="energy_diff">Energy Diff</option>
+                <option value="mmd_odds_ratio">MMD Odds Ratio</option>
+                <option value="mmd_contrib">MMD Contribution</option>
+                <option value="or_z2">Occurrence z²</option>
+                <option value="or_delta_p">Occurrence Δp</option>
+            </select>
+        </div>
+        <div><label>Opacity</label><br><input id="eOpacity" type="range" min="0" max="1" step="0.01" value="0.8" style="width:80px"></div>
+        <div><label>Point size</label><br><input id="ePointSize" type="range" min="1" max="30" step="1" value="3" style="width:80px"></div>
+        <div><label>Concept ID</label><br><input id="eSpecificId" type="text" placeholder="e.g. 29502" style="width:110px"></div>
+        <div style="align-self:end"><button id="eReset">Reset View</button></div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;width:100%">
+        <label style="font-size:12px;color:var(--slate-600);font-weight:500;white-space:nowrap">Blindspot threshold</label>
+        <span style="font-size:11px;color:var(--blue);font-weight:600">All</span>
+        <input id="eThreshold" type="range" min="0" max="1" step="0.01" value="0" style="flex:1;accent-color:var(--indigo)">
+        <span style="font-size:11px;color:var(--gold);font-weight:600">Extreme only</span>
+        <span id="eThresholdInfo" style="font-size:11px;color:var(--slate-400);min-width:90px;text-align:right">32000 visible</span>
+    </div>
+
+    <canvas id="plotCanvas" height="650"></canvas>
+
+    <div class="legend">
+        <span style="color:var(--blue);font-weight:600">Suppressed</span>
+        <div class="legend-bar"></div>
+        <span style="color:var(--gold);font-weight:600">Exaggerated</span>
+        <span style="margin-left:auto;font-size:12px;color:var(--slate-400)" id="eModelInfo"></span>
+    </div>
+    <div class="explorer-help"><strong>Controls:</strong> Drag to pan · Scroll to zoom · Click points for details</div>
+    <div class="explorer-detail" id="explorerDetail" style="display:none"></div>
+</div>
+
+<!-- ==================== ANALYTICS VIEW ==================== -->
+<div class="view" id="analyticsView">
+    <div class="summary-grid" id="summaryGrid"></div>
+    <div class="a-controls">
+        <div><label>Test type</label><br><select id="aTestType"><option value="mmd_two_part">MMD Two-Part</option><option value="odds_ratio">Odds-Ratio (Occurrence)</option></select></div>
+        <div><label>Sort by</label><br><select id="aSortBy"><option value="contrib">Contribution</option><option value="odds_ratio">Odds Ratio</option><option value="q_feat">q-value (FDR)</option></select></div>
+        <div><label>Direction</label><br><select id="aDirFilter"><option value="all">All</option><option value="suppressed">Suppressed</option><option value="exaggerated">Exaggerated</option></select></div>
+        <div><label>Concept ID</label><br><input type="text" id="aConceptLookup" placeholder="e.g. 29502" style="width:110px"></div>
+    </div>
+    <div class="panel-grid">
+        <div>
+            <div class="chart-panel">
+                <h3 id="aChartTitle">Top Concepts</h3>
+                <canvas id="barChart" width="800" height="400"></canvas>
+                <div class="chart-legend">
+                    <span style="color:var(--blue);font-weight:600">Suppressed</span>
+                    <div class="legend-bar" style="width:100px;height:8px"></div>
+                    <span style="color:var(--gold);font-weight:600">Exaggerated</span>
+                </div>
+            </div>
+            <div class="cross-section">
+                <h2>Cross-Model Concept Overlap</h2>
+                <table class="cross-table"><thead><tr><th>Concept</th><th>Label</th><th>Models</th><th>Dir</th><th>Max Contrib</th></tr></thead><tbody id="crossBody"></tbody></table>
+            </div>
+        </div>
+        <div>
+            <div class="detail-panel">
+                <div class="tab-row" id="aListTabs">
+                    <button class="tab-btn active" data-tab="top">Top</button>
+                    <button class="tab-btn" data-tab="suppressed">Suppressed</button>
+                    <button class="tab-btn" data-tab="exaggerated">Exaggerated</button>
+                </div>
+                <ul class="concept-list" id="aConceptList"></ul>
+            </div>
+            <div id="aConceptDetail"></div>
+        </div>
+    </div>
+</div>
+</main>
+
+<script>
+(async function(){
+
+/* ===== Shared state ===== */
+let conceptLabels = new Map();
+let allResults = [];    // MMD analytics JSON
+let explorerData = {};  // per-model scatter data
+let currentView = 'explorer';
+
+const S3 = 'https://kempner-prod-thomasfel-storage.s3.amazonaws.com/dinov2/';
+const HF = 'https://huggingface.co/datasets/matybohacek/sae-diff/resolve/main/';
+const MODEL_DS = {SD15:'sample10k_SD15', SD15_DPO:'sample10k_SD15_DPO', SD21:'sample10k_SD21', kandinsky:'sample10k_kandinsky', pixart:'sample10k_pixart'};
+function hfUrl(model, path){ return HF + (MODEL_DS[model]||model) + '/' + path; }
+function correspondingPath(path, target){ return path.replace(/\/(original|ai)\.jpg$/, '/'+target+'.jpg'); }
+function fmtModel(m){ return m.replace('SD15_DPO','SD 1.5 DPO').replace('SD15','SD 1.5').replace('SD21','SD 2.1').replace('kandinsky','Kandinsky').replace('pixart','PixArt'); }
+function fmtP(p){ return p<0.001?'< 0.001':p.toFixed(4); }
+function orCls(or){ return or<0.8?'or-suppressed':or>1.25?'or-exaggerated':'or-neutral'; }
+
+/* ===== Load shared data ===== */
+const [csvText, resultsJson, indexJson] = await Promise.all([
+    fetch('./data/imagenet_concept_interpretations.csv').then(r=>r.text()),
+    fetch('./data/results.json').then(r=>r.json()),
+    fetch('./data/index.json').then(r=>r.json()),
+]);
+allResults = resultsJson;
+csvText.trim().split('\n').slice(1).forEach(line=>{
+    const ci=line.indexOf(','); if(ci<0) return;
+    const id=parseInt(line.substring(0,ci));
+    if(!isNaN(id)) conceptLabels.set(id, line.substring(ci+1).trim());
+});
+
+/* ===== View switching ===== */
+document.querySelectorAll('.view-tab').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+        document.querySelectorAll('.view-tab').forEach(b=>b.classList.remove('active'));
+        btn.classList.add('active');
+        currentView = btn.dataset.view;
+        document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+        document.getElementById(currentView+'View').classList.add('active');
+        if(currentView==='analytics') renderAnalytics();
+    });
+});
+
+/* ================================================================
+   EXPLORER VIEW
+   ================================================================ */
+const plotCanvas = document.getElementById('plotCanvas');
+const pCtx = plotCanvas.getContext('2d');
+function resizePlotCanvas(){
+    const w = plotCanvas.clientWidth;
+    if(w > 0) plotCanvas.width = w;
+    plotCanvas.height = 650;
+}
+resizePlotCanvas();
+window.addEventListener('resize', ()=>{ resizePlotCanvas(); if(ePoints.length) drawExplorer(); });
+let ePoints = [], eXScale, eYScale;
+let eTx = {x:0, y:0, scale:1};
+let eDrag = false, eDragged = false, eLastMouse = {x:0,y:0}, eDownMouse = {x:0,y:0};
+let eActiveModel = indexJson.datasets[0]?.id || 'SD15';
+
+// Populate model selector
+const eModelSel = document.getElementById('eModelSelect');
+indexJson.datasets.forEach(d=>{
+    const o=document.createElement('option'); o.value=d.id; o.textContent=d.label;
+    eModelSel.appendChild(o);
+});
+eModelSel.value = eActiveModel;
+
+async function loadExplorerModel(model){
+    if(!explorerData[model]){
+        const ds = indexJson.datasets.find(d=>d.id===model);
+        if(!ds) return;
+        explorerData[model] = await fetch('./data/'+ds.file).then(r=>r.json());
+    }
+    return explorerData[model];
+}
+
+function colorForValue(value, opacity){
+    const t = Math.max(0, Math.min(1, (value+1)/2));
+    const r = Math.round(101+(232-101)*t);
+    const g = Math.round(199+(181-199)*t);
+    const b = Math.round(222+(72-222)*t);
+    return `rgba(${r},${g},${b},${opacity})`;
+}
+
+function robustNormalize(vals){
+    const sorted = vals.slice().filter(v=>isFinite(v)).sort((a,b)=>a-b);
+    const n = sorted.length;
+    const p5 = sorted[Math.floor(n*0.02)] || 0;
+    const p95 = sorted[Math.floor(n*0.98)] || 1;
+    const lo = Math.min(p5, -Math.abs(p95)*0.01);
+    const hi = Math.max(p95, Math.abs(p5)*0.01);
+    const span = Math.max(Math.abs(lo), Math.abs(hi), 0.001);
+    return vals.map(v => Math.max(-1, Math.min(1, (v||0) / span)));
+}
+
+function computeExplorerPoints(raw){
+    const n = raw.umap_x.length;
+    const colorBy = document.getElementById('eColorBy').value;
+
+    let vals;
+    if(colorBy==='relative_energy_diff') vals = raw.relative_energy_diff.slice();
+    else if(colorBy==='energy_diff') vals = raw.energy_diff.slice();
+    else if(colorBy==='mmd_odds_ratio') vals = raw.mmd_odds_ratio.map(v=> Math.log(Math.max(v,1e-6)));
+    else if(colorBy==='mmd_contrib') vals = raw.mmd_contrib.slice();
+    else if(colorBy==='or_z2') vals = raw.or_z2.slice();
+    else if(colorBy==='or_delta_p') vals = raw.or_delta_p.slice();
+    else vals = raw.relative_energy_diff.slice();
+
+    const normalized = robustNormalize(vals);
+
+    ePoints = [];
+    for(let i=0;i<n;i++){
+        ePoints.push({
+            id: i,
+            x: raw.umap_x[i], y: raw.umap_y[i],
+            value: normalized[i],
+            nb_fire: raw.nb_fire[i]||0,
+            energy_diff: raw.energy_diff[i]||0,
+            relative_energy_diff: raw.relative_energy_diff[i]||0,
+            mmd_contrib: raw.mmd_contrib[i]||0,
+            mmd_odds_ratio: raw.mmd_odds_ratio[i]||1,
+            or_z2: raw.or_z2[i]||0,
+            or_delta_p: raw.or_delta_p[i]||0,
+            top_original: raw.top_original_image[i]||'',
+            top_ai: raw.top_ai_image[i]||'',
+        });
+    }
+    resizePlotCanvas();
+    eXScale = d3.scaleLinear().domain(d3.extent(ePoints, d=>d.x)).range([20, plotCanvas.width-20]);
+    eYScale = d3.scaleLinear().domain(d3.extent(ePoints, d=>d.y)).range([plotCanvas.height-20, 20]);
+}
+
+function drawExplorer(){
+    pCtx.clearRect(0,0,plotCanvas.width,plotCanvas.height);
+    pCtx.save();
+    pCtx.translate(eTx.x, eTx.y);
+    pCtx.scale(eTx.scale, eTx.scale);
+    const opacity = document.getElementById('eOpacity').value;
+    const baseSize = Number(document.getElementById('ePointSize').value);
+    const maxFire = Math.max(...ePoints.map(p=>p.nb_fire||0),1);
+
+    const threshold = parseFloat(document.getElementById('eThreshold').value);
+    let visCount = 0;
+
+    for(const p of ePoints){
+        const absVal = Math.abs(p.value);
+        if(absVal < threshold){ continue; }
+        visCount++;
+        const color = colorForValue(Math.max(-1,Math.min(1,p.value)), opacity);
+        const nf = (p.nb_fire||0)/maxFire;
+        const r = Math.max(0.5, (Math.sqrt(nf)*2+0.5)*baseSize);
+        pCtx.beginPath();
+        pCtx.fillStyle = color;
+        pCtx.arc(eXScale(p.x), eYScale(p.y), r, 0, Math.PI*2);
+        pCtx.fill();
+    }
+    document.getElementById('eThresholdInfo').textContent = visCount.toLocaleString() + ' visible';
+    pCtx.restore();
+
+    // Zoom indicator
+    pCtx.save();
+    const zt = `${(eTx.scale*100).toFixed(0)}%`;
+    pCtx.font = '13px -apple-system, sans-serif';
+    const tw = pCtx.measureText(zt).width;
+    pCtx.fillStyle = 'rgba(255,255,255,0.9)';
+    pCtx.fillRect(plotCanvas.width-tw-28, 10, tw+16, 20);
+    pCtx.strokeStyle = 'rgba(0,0,0,0.1)'; pCtx.lineWidth=1;
+    pCtx.strokeRect(plotCanvas.width-tw-28, 10, tw+16, 20);
+    pCtx.fillStyle = 'rgba(0,0,0,0.6)'; pCtx.textAlign='right'; pCtx.textBaseline='top';
+    pCtx.fillText(zt, plotCanvas.width-20, 13);
+    pCtx.restore();
+}
+
+async function switchExplorerModel(){
+    eActiveModel = eModelSel.value;
+    const raw = await loadExplorerModel(eActiveModel);
+    if(!raw) return;
+    computeExplorerPoints(raw);
+    eTx = {x:0,y:0,scale:1};
+    drawExplorer();
+    const r = allResults.find(d=>d.model===eActiveModel);
+    if(r) document.getElementById('eModelInfo').textContent = `${fmtModel(eActiveModel)} — MMD p=${fmtP(r.mmd_two_part.p_global)}, OR p=${fmtP(r.odds_ratio.p_global)}`;
+    document.getElementById('explorerDetail').style.display='none';
+}
+
+eModelSel.addEventListener('change', switchExplorerModel);
+document.getElementById('eColorBy').addEventListener('change', async()=>{
+    const raw = await loadExplorerModel(eActiveModel); if(!raw) return;
+    computeExplorerPoints(raw); drawExplorer();
+});
+document.getElementById('eOpacity').addEventListener('input', drawExplorer);
+document.getElementById('ePointSize').addEventListener('input', drawExplorer);
+document.getElementById('eThreshold').addEventListener('input', drawExplorer);
+document.getElementById('eReset').addEventListener('click',()=>{ eTx={x:0,y:0,scale:1}; drawExplorer(); });
+document.getElementById('eSpecificId').addEventListener('change',e=>{
+    const id=parseInt(e.target.value); const p=ePoints.find(pt=>pt.id===id);
+    if(p) showExplorerDetail(p);
+});
+
+// Pan & zoom
+plotCanvas.addEventListener('wheel',e=>{
+    e.preventDefault();
+    const rect=plotCanvas.getBoundingClientRect();
+    const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+    const zf=e.deltaY>0?0.9:1.1;
+    const ns=Math.max(0.1,Math.min(10,eTx.scale*zf));
+    const wx=(mx-eTx.x)/eTx.scale, wy=(my-eTx.y)/eTx.scale;
+    eTx.scale=ns; eTx.x=mx-wx*ns; eTx.y=my-wy*ns;
+    drawExplorer();
+});
+plotCanvas.addEventListener('mousedown',e=>{
+    const rect=plotCanvas.getBoundingClientRect();
+    eLastMouse={x:e.clientX-rect.left, y:e.clientY-rect.top};
+    eDownMouse={...eLastMouse}; eDrag=true; eDragged=false;
+});
+plotCanvas.addEventListener('mousemove',e=>{
+    if(!eDrag) return;
+    const rect=plotCanvas.getBoundingClientRect();
+    const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+    const total=Math.hypot(mx-eDownMouse.x, my-eDownMouse.y);
+    if(total>5){ eDragged=true; plotCanvas.style.cursor='grabbing'; eTx.x+=mx-eLastMouse.x; eTx.y+=my-eLastMouse.y; drawExplorer(); }
+    eLastMouse={x:mx,y:my};
+});
+plotCanvas.addEventListener('mouseup',e=>{
+    if(!eDrag) return; eDrag=false; plotCanvas.style.cursor='grab';
+    if(!eDragged){
+        const rect=plotCanvas.getBoundingClientRect();
+        const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+        let best=null, bestD=Infinity;
+        for(const p of ePoints){
+            const sx=eXScale(p.x)*eTx.scale+eTx.x, sy=eYScale(p.y)*eTx.scale+eTx.y;
+            const d=(sx-mx)**2+(sy-my)**2;
+            if(d<bestD){ bestD=d; best=p; }
+        }
+        const tol=Math.max(20,400/eTx.scale);
+        if(best && bestD<tol) showExplorerDetail(best);
+    }
+    eDragged=false;
+});
+plotCanvas.addEventListener('mouseleave',()=>{ eDrag=false; eDragged=false; plotCanvas.style.cursor='grab'; });
+
+function createOverlay(canvasId, baseUrl, heatUrl){
+    const cvs=document.getElementById(canvasId); if(!cvs) return;
+    const ctx=cvs.getContext('2d');
+    const sliderId=canvasId+'Slider';
+    const slider=document.getElementById(sliderId);
+    const baseImg=new Image(), heatImg=new Image();
+    let loaded=0, heatOk=false;
+
+    function composite(){
+        const opacity=slider?parseFloat(slider.value):0.7;
+        ctx.clearRect(0,0,cvs.width,cvs.height);
+        if(!baseImg.complete||!baseImg.naturalWidth) return;
+        const s=Math.min(cvs.width/baseImg.width, cvs.height/baseImg.height);
+        const sw=baseImg.width*s, sh=baseImg.height*s;
+        const ox=(cvs.width-sw)/2, oy=(cvs.height-sh)/2;
+        const baseAlpha=1.0-opacity*0.65;
+        ctx.globalAlpha=baseAlpha; ctx.drawImage(baseImg,ox,oy,sw,sh);
+        if(heatOk){
+            ctx.globalAlpha=opacity; ctx.drawImage(heatImg,ox,oy,sw,sh);
+        }
+        ctx.globalAlpha=1.0;
+    }
+
+    function onReady(){ if(++loaded>=2) composite(); }
+    baseImg.onload=onReady;
+    heatImg.onload=()=>{ heatOk=true; onReady(); };
+    baseImg.onerror=()=>{ ctx.fillStyle='#94a3b8'; ctx.font='13px sans-serif'; ctx.textAlign='center'; ctx.fillText('Image not available',cvs.width/2,cvs.height/2); };
+    heatImg.onerror=()=>{ loaded++; if(baseImg.complete&&baseImg.naturalWidth>0) composite(); };
+    if(slider) slider.addEventListener('input', composite);
+    baseImg.src=baseUrl; heatImg.src=heatUrl;
+}
+
+function showExplorerDetail(p){
+    const label = conceptLabels.get(p.id)||'Unknown concept';
+    const el = document.getElementById('explorerDetail');
+    el.style.display='block';
+    const origPath = p.top_original||'';
+    const aiPath = p.top_ai||'';
+    const corrAi = origPath ? correspondingPath(origPath,'ai') : '';
+    const corrOrig = aiPath ? correspondingPath(aiPath,'original') : '';
+    const m = eActiveModel;
+    el.innerHTML = `
+        <div style="display:flex;gap:18px;align-items:flex-start">
+            <div style="text-align:center;flex-shrink:0">
+                <div style="margin-bottom:6px;font-weight:600;font-size:13px;color:var(--slate-600)">Concept Activation</div>
+                <canvas id="eOverlay" width="280" height="280" style="width:280px;height:280px;border:1px solid var(--slate-200);border-radius:8px"></canvas>
+                <div style="display:flex;align-items:center;gap:6px;margin-top:6px;width:280px">
+                    <span style="font-size:10px;color:var(--slate-400)">Original</span>
+                    <input id="eOverlaySlider" type="range" min="0" max="1" step="0.01" value="0.7" style="flex:1;height:4px;accent-color:var(--indigo)">
+                    <span style="font-size:10px;color:var(--slate-400)">Heatmap</span>
+                </div>
+            </div>
+            <div style="flex:1;font-size:13px;min-width:0">
+                <div style="font-size:16px;font-weight:700;margin-bottom:8px">#${p.id}: ${label}</div>
+                <div class="ds"><span class="dl">Energy diff</span><span class="dv">${p.energy_diff.toFixed(4)}</span></div>
+                <div class="ds"><span class="dl">Relative diff</span><span class="dv">${p.relative_energy_diff.toFixed(4)}</span></div>
+                <div class="ds"><span class="dl">MMD Contribution</span><span class="dv">${p.mmd_contrib.toFixed(2)}</span></div>
+                <div class="ds"><span class="dl">MMD Odds Ratio</span><span class="dv ${orCls(p.mmd_odds_ratio)}" style="padding:2px 7px;border-radius:10px">${p.mmd_odds_ratio.toFixed(4)}</span></div>
+                <div class="ds"><span class="dl">Occurrence z²</span><span class="dv">${p.or_z2.toFixed(2)}</span></div>
+                <div class="ds"><span class="dl">Occurrence Δp</span><span class="dv">${p.or_delta_p.toFixed(4)}</span></div>
+                <div class="ds"><span class="dl">Activations (nb_fire)</span><span class="dv">${p.nb_fire}</span></div>
+                <div class="ds"><span class="dl">Direction</span><span class="dv">${p.mmd_odds_ratio<1?'<span class="or-suppressed" style="padding:2px 7px;border-radius:10px">Suppressed</span>':'<span class="or-exaggerated" style="padding:2px 7px;border-radius:10px">Exaggerated</span>'}</span></div>
+
+                <div style="margin-top:16px;font-weight:600;font-size:13px;color:var(--slate-700);margin-bottom:8px">Representative Images</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                    <div style="text-align:center">
+                        <div style="font-size:10px;color:var(--slate-500);margin-bottom:3px">Most representative Real</div>
+                        <img src="${hfUrl(m,origPath)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--slate-200);border-radius:6px" onerror="this.style.display='none'">
+                    </div>
+                    <div style="text-align:center">
+                        <div style="font-size:10px;color:var(--slate-500);margin-bottom:3px">Corresponding AI</div>
+                        <img src="${hfUrl(m,corrAi)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--slate-200);border-radius:6px" onerror="this.style.display='none'">
+                    </div>
+                    <div style="text-align:center">
+                        <div style="font-size:10px;color:var(--slate-500);margin-bottom:3px">Most representative AI</div>
+                        <img src="${hfUrl(m,aiPath)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--slate-200);border-radius:6px" onerror="this.style.display='none'">
+                    </div>
+                    <div style="text-align:center">
+                        <div style="font-size:10px;color:var(--slate-500);margin-bottom:3px">Corresponding Real</div>
+                        <img src="${hfUrl(m,corrOrig)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--slate-200);border-radius:6px" onerror="this.style.display='none'">
+                    </div>
+                </div>
+            </div>
+        </div>`;
+    setTimeout(()=>createOverlay('eOverlay', S3+p.id+'_image.webp', S3+p.id+'_heatmap.webp'), 30);
+}
+
+// Init explorer
+await switchExplorerModel();
+
+/* ================================================================
+   ANALYTICS VIEW (carried over from original)
+   ================================================================ */
+let aActiveModel = allResults[0]?.model||null;
+let aActiveTest = 'mmd_two_part';
+let aActiveTab = 'top';
+let aSelectedConcept = null;
+
+function contribKey(){ return aActiveTest==='mmd_two_part'?'contrib':'z2'; }
+
+function renderSummaryCards(){
+    const grid=document.getElementById('summaryGrid'); grid.innerHTML='';
+    for(const r of allResults){
+        const mP=r.mmd_two_part.p_global, oP=r.odds_ratio.p_global;
+        const card=document.createElement('div');
+        card.className='summary-card'+(aActiveModel===r.model?' active':'');
+        card.innerHTML=`<div class="model-name">${fmtModel(r.model)}</div>
+            <div class="stat-row"><span class="stat-label">MMD p</span><span class="stat-value ${mP<0.05?'p-sig':'p-nonsig'}">${fmtP(mP)}</span></div>
+            <div class="stat-row"><span class="stat-label">OR p</span><span class="stat-value ${oP<0.05?'p-sig':'p-nonsig'}">${fmtP(oP)}</span></div>
+            <div class="stat-row"><span class="stat-label">Sig (q&lt;.05)</span><span class="stat-value">${r.mmd_two_part.n_sig_005}</span></div>
+            <div class="stat-row"><span class="stat-label">Images</span><span class="stat-value">${r.n_orig}/${r.n_ai}</span></div>`;
+        card.addEventListener('click',()=>{ aActiveModel=r.model; renderAnalytics(); });
+        grid.appendChild(card);
+    }
+}
+
+function getAConcepts(){
+    const r=allResults.find(d=>d.model===aActiveModel); if(!r) return [];
+    let concepts=r[aActiveTest].top_concepts.map((c,i)=>({...c,rank:i+1}));
+    const df=document.getElementById('aDirFilter').value;
+    if(df==='suppressed') concepts=concepts.filter(c=>c.odds_ratio<1);
+    else if(df==='exaggerated') concepts=concepts.filter(c=>c.odds_ratio>1);
+    const sb=document.getElementById('aSortBy').value;
+    const key=contribKey();
+    if(sb==='contrib') concepts.sort((a,b)=>(b[key]||0)-(a[key]||0));
+    else if(sb==='odds_ratio') concepts.sort((a,b)=>Math.abs(Math.log(b.odds_ratio))-Math.abs(Math.log(a.odds_ratio)));
+    else if(sb==='q_feat') concepts.sort((a,b)=>a.q_feat-b.q_feat);
+    if(aActiveTab==='suppressed') concepts=concepts.filter(c=>c.odds_ratio<1);
+    else if(aActiveTab==='exaggerated') concepts=concepts.filter(c=>c.odds_ratio>1);
+    return concepts;
+}
+
+function renderAConceptList(){
+    const ul=document.getElementById('aConceptList');
+    const concepts=getAConcepts(); const key=contribKey();
+    const maxC=Math.max(...concepts.map(c=>c[key]||0),1);
+    if(!concepts.length){ ul.innerHTML='<li class="empty-state">No concepts match.</li>'; return; }
+    ul.innerHTML=concepts.map((c,i)=>{
+        const label=conceptLabels.get(c.concept_id)||'';
+        const pct=Math.min(100,((c[key]||0)/maxC)*100);
+        const bc=c.odds_ratio<1?'var(--blue)':'var(--gold)';
+        return `<li class="concept-item ${aSelectedConcept===c.concept_id?'selected':''}" data-id="${c.concept_id}">
+            <div class="rank-badge">${i+1}</div>
+            <div class="ci-info"><div class="ci-id">#${c.concept_id}</div><div class="ci-label" title="${label}">${label||'—'}</div></div>
+            <div class="bar-bg"><div class="bar-fg" style="width:${pct}%;background:${bc}"></div></div>
+            <div class="or-chip ${orCls(c.odds_ratio)}">${c.odds_ratio<1?'↓':'↑'} ${c.odds_ratio.toFixed(2)}</div>
+        </li>`;
+    }).join('');
+    ul.querySelectorAll('.concept-item').forEach(li=>{
+        li.addEventListener('click',()=>{ aSelectedConcept=parseInt(li.dataset.id); renderAConceptList(); renderADetail(); });
+    });
+}
+
+function renderADetail(){
+    const el=document.getElementById('aConceptDetail');
+    if(aSelectedConcept==null){ el.innerHTML=''; return; }
+    const r=allResults.find(d=>d.model===aActiveModel); if(!r){el.innerHTML='';return;}
+    const c=r[aActiveTest].top_concepts.find(x=>x.concept_id===aSelectedConcept);
+    if(!c){el.innerHTML='<div class="detail-card"><div class="empty-state">Not in top list.</div></div>';return;}
+    const label=conceptLabels.get(c.concept_id)||'Unknown';
+    const statsHTML=aActiveTest==='mmd_two_part'?
+        `<div class="ds"><span class="dl">Contribution</span><span class="dv">${c.contrib.toFixed(2)}</span></div>
+         <div class="ds"><span class="dl">t_occ</span><span class="dv">${c.t_occ.toFixed(3)}</span></div>
+         <div class="ds"><span class="dl">t_mag</span><span class="dv">${c.t_mag.toFixed(3)}</span></div>`:
+        `<div class="ds"><span class="dl">z²</span><span class="dv">${c.z2.toFixed(2)}</span></div>
+         <div class="ds"><span class="dl">Δp</span><span class="dv">${c.delta_p.toFixed(4)}</span></div>`;
+    const eData = explorerData[aActiveModel];
+    const origPath = eData ? (eData.top_original_image[c.concept_id]||'') : '';
+    const aiPath = eData ? (eData.top_ai_image[c.concept_id]||'') : '';
+    const corrAi = origPath ? correspondingPath(origPath,'ai') : '';
+    const corrOrig = aiPath ? correspondingPath(aiPath,'original') : '';
+    const m = aActiveModel;
+
+    el.innerHTML=`<div class="detail-card"><h3>#${c.concept_id}: ${label}</h3>
+        <div style="margin-top:10px;margin-bottom:14px">
+            <div class="il">Concept Activation</div>
+            <canvas id="aOverlay" width="200" height="200" style="width:200px;height:200px;border:1px solid var(--slate-200);border-radius:8px"></canvas>
+            <div style="display:flex;align-items:center;gap:6px;margin-top:6px;width:200px">
+                <span style="font-size:10px;color:var(--slate-400)">Orig</span>
+                <input id="aOverlaySlider" type="range" min="0" max="1" step="0.01" value="0.7" style="flex:1;height:4px;accent-color:var(--indigo)">
+                <span style="font-size:10px;color:var(--slate-400)">Heat</span>
+            </div>
+        </div>
+        ${statsHTML}
+        <div class="ds"><span class="dl">Odds Ratio</span><span class="dv ${orCls(c.odds_ratio)}" style="padding:2px 7px;border-radius:10px">${c.odds_ratio.toFixed(4)}</span></div>
+        <div class="ds"><span class="dl">p(orig fires)</span><span class="dv">${c.occ_p_orig.toFixed(4)}</span></div>
+        <div class="ds"><span class="dl">p(AI fires)</span><span class="dv">${c.occ_p_ai.toFixed(4)}</span></div>
+        <div class="ds"><span class="dl">q-value</span><span class="dv">${c.q_feat.toFixed(4)}</span></div>
+        <div class="ds"><span class="dl">Direction</span><span class="dv">${c.odds_ratio<1?'<span class="or-suppressed" style="padding:2px 7px;border-radius:10px">Suppressed</span>':'<span class="or-exaggerated" style="padding:2px 7px;border-radius:10px">Exaggerated</span>'}</span></div>
+
+        <div style="margin-top:14px;font-weight:600;font-size:12px;color:var(--slate-700);margin-bottom:6px">Representative Images</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <div style="text-align:center"><div style="font-size:9px;color:var(--slate-500);margin-bottom:2px">Most repr. Real</div><img src="${hfUrl(m,origPath)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--slate-200);border-radius:5px" onerror="this.style.display='none'"></div>
+            <div style="text-align:center"><div style="font-size:9px;color:var(--slate-500);margin-bottom:2px">Corresponding AI</div><img src="${hfUrl(m,corrAi)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--slate-200);border-radius:5px" onerror="this.style.display='none'"></div>
+            <div style="text-align:center"><div style="font-size:9px;color:var(--slate-500);margin-bottom:2px">Most repr. AI</div><img src="${hfUrl(m,aiPath)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--slate-200);border-radius:5px" onerror="this.style.display='none'"></div>
+            <div style="text-align:center"><div style="font-size:9px;color:var(--slate-500);margin-bottom:2px">Corresponding Real</div><img src="${hfUrl(m,corrOrig)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--slate-200);border-radius:5px" onerror="this.style.display='none'"></div>
+        </div>
+    </div>`;
+    setTimeout(()=>createOverlay('aOverlay', S3+c.concept_id+'_image.webp', S3+c.concept_id+'_heatmap.webp'), 30);
+
+    if(!eData) loadExplorerModel(aActiveModel).then(()=>renderADetail());
+}
+
+function drawBarChart(){
+    const canvas=document.getElementById('barChart');
+    const dpr=window.devicePixelRatio||1;
+    const rect=canvas.parentElement.getBoundingClientRect();
+    const w=rect.width-36, h=400;
+    canvas.width=w*dpr; canvas.height=h*dpr;
+    canvas.style.width=w+'px'; canvas.style.height=h+'px';
+    const ctx=canvas.getContext('2d'); ctx.scale(dpr,dpr);
+    const concepts=getAConcepts().slice(0,25); const key=contribKey();
+    if(!concepts.length){ctx.fillStyle='#94a3b8';ctx.font='14px sans-serif';ctx.textAlign='center';ctx.fillText('No data',w/2,h/2);return;}
+    const maxVal=Math.max(...concepts.map(c=>c[key]||0));
+    const m={t:20,r:20,b:75,l:55}; const cw=w-m.l-m.r, ch=h-m.t-m.b;
+    ctx.clearRect(0,0,w,h); ctx.save(); ctx.translate(m.l,m.t);
+    const bw=Math.max(4,(cw/concepts.length)-4), gap=(cw-bw*concepts.length)/(concepts.length+1);
+    for(let i=0;i<concepts.length;i++){
+        const c=concepts[i], val=c[key]||0, bh=(val/maxVal)*ch;
+        const x=gap+i*(bw+gap), y=ch-bh;
+        const or=c.odds_ratio; let t=0.5;
+        if(or<1) t=Math.max(0,0.5-Math.min(0.5,Math.log(1/or)/6));
+        else t=Math.min(1,0.5+Math.min(0.5,Math.log(or)/6));
+        ctx.fillStyle=`rgb(${Math.round(101+(232-101)*t)},${Math.round(199+(181-199)*t)},${Math.round(222+(72-222)*t)})`;
+        ctx.beginPath();
+        const rad=Math.min(4,bw/2);
+        ctx.moveTo(x,y+rad); ctx.arcTo(x,y,x+rad,y,rad); ctx.arcTo(x+bw,y,x+bw,y+rad,rad);
+        ctx.lineTo(x+bw,ch); ctx.lineTo(x,ch); ctx.closePath(); ctx.fill();
+        if(aSelectedConcept===c.concept_id){ ctx.strokeStyle='#1e293b'; ctx.lineWidth=2; ctx.stroke(); }
+        ctx.save(); ctx.translate(x+bw/2,ch+6); ctx.rotate(-Math.PI/3);
+        ctx.fillStyle='#475569'; ctx.font='10px -apple-system,sans-serif'; ctx.textAlign='right';
+        ctx.fillText('#'+c.concept_id,0,0); ctx.restore();
+    }
+    ctx.strokeStyle='#e2e8f0'; ctx.lineWidth=1;
+    for(let i=0;i<=5;i++){
+        const y=ch-(i/5)*ch;
+        ctx.beginPath(); ctx.moveTo(-5,y); ctx.lineTo(cw,y); ctx.stroke();
+        ctx.fillStyle='#94a3b8'; ctx.font='10px -apple-system,sans-serif'; ctx.textAlign='right';
+        ctx.fillText((maxVal*i/5).toFixed(0),-8,y+3);
+    }
+    ctx.restore();
+    document.getElementById('aChartTitle').textContent=`Top Concepts — ${aActiveTest==='mmd_two_part'?'MMD Contribution':'z² Score'} — ${fmtModel(aActiveModel)}`;
+}
+
+function buildCrossTable(){
+    const cm=new Map();
+    for(const r of allResults){
+        for(const tk of ['mmd_two_part','odds_ratio']){
+            for(const c of r[tk].top_concepts){
+                if(!cm.has(c.concept_id)) cm.set(c.concept_id,{models:new Set(),maxC:0,dirs:[]});
+                const e=cm.get(c.concept_id); e.models.add(r.model);
+                const v=c.contrib||c.z2||0; if(v>e.maxC) e.maxC=v;
+                e.dirs.push(c.odds_ratio<1?'s':'e');
+            }
+        }
+    }
+    const rows=[...cm.entries()].filter(([_,v])=>v.models.size>=3).sort((a,b)=>b[1].models.size-a[1].models.size||b[1].maxC-a[1].maxC);
+    const tbody=document.getElementById('crossBody');
+    tbody.innerHTML=rows.map(([id,v])=>{
+        const label=conceptLabels.get(id)||'—';
+        const chips=[...v.models].map(m=>`<span class="model-chip chip-${m}">${fmtModel(m)}</span>`).join('');
+        const sup=v.dirs.filter(d=>d==='s').length;
+        const dir=sup>v.dirs.length/2?'<span class="or-suppressed" style="padding:2px 7px;border-radius:10px">Suppressed</span>':'<span class="or-exaggerated" style="padding:2px 7px;border-radius:10px">Exaggerated</span>';
+        return `<tr><td style="font-weight:600">#${id}</td><td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${label}">${label}</td><td>${chips}</td><td>${dir}</td><td>${v.maxC.toFixed(1)}</td></tr>`;
+    }).join('');
+    if(!rows.length) tbody.innerHTML='<tr><td colspan="5" class="empty-state">No concepts in 3+ models.</td></tr>';
+}
+
+function renderAnalytics(){
+    renderSummaryCards(); renderAConceptList(); renderADetail(); drawBarChart(); buildCrossTable();
+}
+
+document.getElementById('aTestType').addEventListener('change',e=>{ aActiveTest=e.target.value; renderAnalytics(); });
+document.getElementById('aSortBy').addEventListener('change',()=>renderAnalytics());
+document.getElementById('aDirFilter').addEventListener('change',()=>renderAnalytics());
+document.querySelectorAll('#aListTabs .tab-btn').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+        document.querySelectorAll('#aListTabs .tab-btn').forEach(b=>b.classList.remove('active'));
+        btn.classList.add('active'); aActiveTab=btn.dataset.tab;
+        renderAConceptList(); drawBarChart();
+    });
+});
+document.getElementById('aConceptLookup').addEventListener('change',e=>{
+    const id=parseInt(e.target.value);
+    if(!isNaN(id)){ aSelectedConcept=id; renderAConceptList(); renderADetail(); }
+});
+window.addEventListener('resize',()=>{ if(currentView==='analytics') drawBarChart(); });
+
+})();
+</script>
+</body>
+</html>
